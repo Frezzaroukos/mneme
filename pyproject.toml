@@ -1,0 +1,92 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "axonos-mneme"
+version = "0.1.0"
+description = "Alive memory for AI agents: bitemporal facts in SQLite, multilingual semantic recall in LanceDB, decay-ranked, served over MCP."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Aggelos Frantzeskakis" }]
+keywords = [
+    "ai-agents",
+    "agent-memory",
+    "long-term-memory",
+    "mcp",
+    "model-context-protocol",
+    "bitemporal",
+    "sqlite",
+    "lancedb",
+    "embeddings",
+    "bge-m3",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Database",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+# Lower bounds are intentionally not set yet: the code has only been run against
+# lancedb 0.42.1 and pyarrow 26.0.1 on Python 3.14. Set bounds from a CI matrix
+# before the first PyPI release.
+dependencies = [
+    "lancedb",
+    "pyarrow",
+    "requests",
+]
+
+[project.optional-dependencies]
+# search_docs (vector search over a DuckDB document corpus)
+corpus = ["duckdb"]
+dev = [
+    "pytest",
+    "ruff",
+]
+
+[project.scripts]
+mneme = "mneme.cli:main"
+mneme-mcp = "mneme.mcp.server:main"
+
+[project.urls]
+Homepage = "https://github.com/Frezzaroukos/mneme"
+Repository = "https://github.com/Frezzaroukos/mneme"
+Issues = "https://github.com/Frezzaroukos/mneme/issues"
+Changelog = "https://github.com/Frezzaroukos/mneme/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mneme"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/docs",
+    "/examples",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+    "/CONTRIBUTING.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "integration: needs a running embedding endpoint (deselect with -m 'not integration')",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

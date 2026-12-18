@@ -1,0 +1,9 @@
+*.db
+memory-vectors/
+memory-health.md
+.venv/
+dist/
+__pycache__/
+*.egg-info/
+*.pyc
+.ruff_cache/
