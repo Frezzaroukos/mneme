@@ -47,8 +47,17 @@ class VectorIndex:
             "source": source,
         }])
 
-    def search(self, vector: list[float], limit: int = 15) -> list[dict]:
-        return self._table.search(vector).metric("cosine").limit(limit).to_list()
+    def search(
+        self, vector: list[float], limit: int = 15, ids: list[str] | None = None
+    ) -> list[dict]:
+        """Nearest facts by cosine distance, restricted to *ids* when given."""
+        query = self._table.search(vector).metric("cosine")
+        if ids is not None:
+            if not ids:
+                return []
+            quoted = ", ".join(f"'{_safe_id(i)}'" for i in ids)
+            query = query.where(f"id IN ({quoted})", prefilter=True)
+        return query.limit(limit).to_list()
 
     def bump_hits(self, fid: str, now: str) -> None:
         safe = _safe_id(fid)

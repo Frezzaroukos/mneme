@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,9 @@ class Fact:
 
     @property
     def is_active(self) -> bool:
-        return self.valid_to is None
+        """True if the fact holds right now, so a fact scheduled for later is not active yet."""
+        now = datetime.now(tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return self.valid_from <= now and (self.valid_to is None or self.valid_to > now)
 
 
 @dataclass(frozen=True)

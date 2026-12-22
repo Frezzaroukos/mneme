@@ -42,8 +42,11 @@ class Memory:
         object_: str,
         source_agent: str = "manual",
         confidence: float = 1.0,
+        valid_from: str | datetime | None = None,
     ) -> tuple[str, list[str]]:
-        fid, superseded = self.store.remember(subject, predicate, object_, source_agent, confidence)
+        fid, superseded = self.store.remember(
+            subject, predicate, object_, source_agent, confidence, valid_from
+        )
         now = _now()
         text = f"{subject} {predicate} {object_}"
         vec = self.embedder.embed(text)
@@ -55,15 +58,20 @@ class Memory:
         query: str,
         top_k: int = 5,
         include_closed: bool = False,
+        as_of: str | datetime | None = None,
+        known_at: str | datetime | None = None,
     ) -> list[Hit]:
+        """Semantic recall. With *as_of* or *known_at*, search only the facts in force then."""
+        travel = as_of is not None or known_at is not None
+        ids = [f.id for f in self.store.as_of(as_of, known_at)] if travel else None
         vec = self.embedder.embed(query)
-        rows = self.vectors.search(vec, limit=top_k * 3)
+        rows = self.vectors.search(vec, limit=top_k * 3, ids=ids)
         now_str = _now()
         scored: list[tuple[float, float, dict, Fact | None]] = []
         for r in rows:
             sim = 1.0 - float(r.get("_distance", 1.0))
             fact = self.store.get(r["id"])
-            if fact and not fact.is_active and not include_closed:
+            if fact and not fact.is_active and not include_closed and not travel:
                 continue
             confirmed = fact.confirmed_at if fact else None
             ts = r.get("ts", "") or ""
@@ -81,6 +89,18 @@ class Memory:
                 hits=int(r.get("hits", 0)),
             ))
         return results
+
+    def end(self, fact_id: str, valid_to: str | datetime | None = None) -> bool:
+        return self.store.end(fact_id, valid_to)
+
+    def as_of(
+        self,
+        at: str | datetime | None = None,
+        known_at: str | datetime | None = None,
+        subject: str | None = None,
+        predicate: str | None = None,
+    ) -> list[Fact]:
+        return self.store.as_of(at, known_at, subject, predicate)
 
     def confirm(self, fact_id: str) -> bool:
         return self.store.confirm(fact_id)

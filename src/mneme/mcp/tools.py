@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from ..memory import Memory
 from ..models import Fact
+from ..store import _now
 
 TOOL_SCHEMAS = [
     {
@@ -19,6 +20,10 @@ TOOL_SCHEMAS = [
                 "object": {"type": "string"},
                 "source_agent": {"type": "string", "default": "manual"},
                 "confidence": {"type": "number", "default": 1.0},
+                "valid_from": {
+                    "type": "string",
+                    "description": "ISO date or timestamp from which the fact holds. Default: now.",
+                },
             },
             "required": ["subject", "predicate", "object"],
         },
@@ -35,8 +40,40 @@ TOOL_SCHEMAS = [
                 "query": {"type": "string"},
                 "top_k": {"type": "integer", "default": 5},
                 "include_closed": {"type": "boolean", "default": False},
+                "as_of": {"type": "string", "description": "Only facts in force on this date."},
+                "known_at": {"type": "string", "description": "Only facts recorded by this date."},
             },
             "required": ["query"],
+        },
+    },
+    {
+        "name": "as_of",
+        "description": (
+            "Facts in force on a date (at), using only what had been recorded by known_at. "
+            "Set only at: what we know today about that day. Set both to the same day: "
+            "what we would have answered on that day."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "at": {"type": "string"},
+                "known_at": {"type": "string"},
+                "subject": {"type": "string"},
+                "predicate": {"type": "string"},
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "end",
+        "description": "Record that a fact stopped being true and nothing replaced it.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "fact_id": {"type": "string"},
+                "valid_to": {"type": "string", "description": "Default: now."},
+            },
+            "required": ["fact_id"],
         },
     },
     {
@@ -83,7 +120,12 @@ TOOL_SCHEMAS = [
 
 
 def _fmt_fact(f: Fact) -> str:
-    state = "active" if f.is_active else f"closed {f.valid_to}"
+    if f.is_active:
+        state = f"active until {f.valid_to}" if f.valid_to else "active"
+    elif f.valid_from > _now() and (f.valid_to is None or f.valid_to > f.valid_from):
+        state = f"starts {f.valid_from}"
+    else:
+        state = f"closed {f.valid_to}"
     return (
         f"`{f.id}` {f.subject} | {f.predicate} | {f.object} "
         f"[{state} · {f.source_agent} · conf {f.confidence:.2f} · confirmed {f.confirmed_at}]"
@@ -95,6 +137,7 @@ def handle_tool(mem: Memory, name: str, args: dict) -> str:
         fid, superseded = mem.remember(
             args["subject"], args["predicate"], args["object"],
             args.get("source_agent", "manual"), args.get("confidence", 1.0),
+            args.get("valid_from"),
         )
         text = f"{args['subject']} {args['predicate']} {args['object']}"
         msg = f"Stored fact `{fid}`: {text}"
@@ -103,7 +146,10 @@ def handle_tool(mem: Memory, name: str, args: dict) -> str:
         return msg
 
     if name == "recall":
-        hits = mem.recall(args["query"], args.get("top_k", 5), args.get("include_closed", False))
+        hits = mem.recall(
+            args["query"], args.get("top_k", 5), args.get("include_closed", False),
+            args.get("as_of"), args.get("known_at"),
+        )
         if not hits:
             return "No results in memory."
         lines = [f"**{len(hits)} results from memory** (decay-ranked)"]
@@ -113,6 +159,24 @@ def handle_tool(mem: Memory, name: str, args: dict) -> str:
                 + (_fmt_fact(h.fact) if h.fact else f"(missing from SQLite) {h.text}")
             )
         return "\n".join(lines)
+
+    if name == "as_of":
+        facts = mem.as_of(
+            args.get("at"), args.get("known_at"), args.get("subject"), args.get("predicate")
+        )
+        if not facts:
+            return "Nothing known for that date."
+        # Not the current state: a fact in force then may be closed today.
+        return "\n".join([f"**{len(facts)} facts in force**"] + [
+            f"`{f.id}` {f.subject} | {f.predicate} | {f.object} "
+            f"[since {f.valid_from} · recorded {f.recorded_at} · {f.source_agent}]"
+            for f in facts
+        ])
+
+    if name == "end":
+        ok = mem.end(args["fact_id"], args.get("valid_to"))
+        fid = args["fact_id"]
+        return f"Ended fact `{fid}`." if ok else f"Fact `{fid}` not found or already closed."
 
     if name == "confirm":
         ok = mem.confirm(args["fact_id"])
