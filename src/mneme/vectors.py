@@ -9,7 +9,7 @@ import pyarrow as pa
 
 
 def _safe_id(fid: str) -> str:
-    if not re.match(r"^[a-f0-9]{12}$", fid):
+    if not re.match(r"^[a-zA-Z0-9_:.-]{1,256}$", fid):
         raise ValueError(f"invalid fact id: {fid}")
     return fid
 
